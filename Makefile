@@ -5,7 +5,9 @@ OPT := -Og -g3
 BUILD_DIR := build
 
 
-C_SOURCES := src/main.c
+C_SOURCES := src/main.c \
+						 src/system_stm32h7xx.c \
+						 src/clock.c
 
 ASM_SOURCES := startup/startup_stm32h743xx.s
 
@@ -22,7 +24,21 @@ FLOAT_ABI := -mfloat-abi=hard
 
 MCU := $(CPU) -mthumb $(FPU) $(FLOAT_ABI)
 
+LDSCRIPT := linker/linker.ld
+
+LDFLAGS := $(MCU) -T$(LDSCRIPT) -nostartfiles \
+					 -specs=nano.specs -specs=nosys.specs \
+					 -Wl,--gc-sections \
+					 -Wl,-Map=$(BUILD_DIR)/$(TARGET).map,--cref \
+					 -Wl,--print-memory-usage
+
+LIBS := -lc -lm
+
+PROGRAMMER ?= "C:/Program Files/STMicroelectronics/STM32Cube/STM32CubeProgrammer/bin/STM32_Programmer_CLI.exe"
+
 C_DEFS = -DUSE_PWR_LDO_SUPPLY \
+				 -DDATA_IN_D2_SRAM \
+				 -DHSE_VALUE=8000000 \
 				 -DSTM32H743xx
 
 C_INCLUDES = -Ithird_party/CMSIS/Core \
@@ -34,7 +50,7 @@ AS_INCLUDES :=
 
 ASFLAGS := $(MCU) $(AS_DEFS) $(AS_INCLUDES) $(OPT) -Wall -fdata-sections -ffunction-sections
 
-CFLAGS := $(MCU) $(C_DEFS) $(C_INCLUDES) $(OPT) -Wall -Wextra -fdata-sections -ffunction-sections -MMD -MP \
+CFLAGS := $(MCU) $(C_DEFS) $(C_INCLUDES) $(OPT) -Wall -Wextra -Wdouble-promotion -fdata-sections -ffunction-sections -MMD -MP \
 					-std=gnu11
 
 OBJECTS := $(addprefix $(BUILD_DIR)/,$(notdir $(C_SOURCES:.c=.o)))
@@ -43,7 +59,35 @@ OBJECTS += $(addprefix $(BUILD_DIR)/,$(notdir $(ASM_SOURCES:.s=.o)))
 vpath %.c src
 vpath %.s startup
 
-all: $(OBJECTS)
+all: $(BUILD_DIR)/$(TARGET).elf $(BUILD_DIR)/$(TARGET).hex $(BUILD_DIR)/$(TARGET).bin compile_commands.json
+
+# compile_commands.json for clangd / IDEs: one entry per C file, using the
+# exact compiler command make runs. Rebuilt whenever the Makefile changes.
+comma := ,
+define db_entry
+  {
+    "directory": "$(CURDIR)",
+    "file": "$(1)",
+    "command": "$(CC) $(CFLAGS) -c $(1) -o $(BUILD_DIR)/$(notdir $(1:.c=.o))"
+  }
+endef
+
+compile_commands.json: Makefile
+	$(file >$@,[)
+	$(file >>$@,$(call db_entry,$(firstword $(C_SOURCES))))
+	$(foreach s,$(wordlist 2,$(words $(C_SOURCES)),$(C_SOURCES)),$(file >>$@,$(comma)$(call db_entry,$(s))))
+	$(file >>$@,])
+	@echo "Generated $@"
+
+$(BUILD_DIR)/$(TARGET).elf: $(OBJECTS) $(LDSCRIPT) Makefile
+	$(CC) $(OBJECTS) $(LDFLAGS) $(LIBS) -o $@
+	$(SZ) $@
+
+$(BUILD_DIR)/%.hex: $(BUILD_DIR)/%.elf
+	$(CP) -O ihex $< $@
+
+$(BUILD_DIR)/%.bin: $(BUILD_DIR)/%.elf
+	$(CP) -O binary -S $< $@
 
 $(BUILD_DIR)/%.o: %.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -54,10 +98,13 @@ $(BUILD_DIR)/%.o: %.s | $(BUILD_DIR)
 $(BUILD_DIR):
 	mkdir $(BUILD_DIR)
 
+flash: $(BUILD_DIR)/$(TARGET).elf
+	$(PROGRAMMER) -c port=SWD -w $< -v -rst
+
 clean:
 	rm -rf $(BUILD_DIR)
 
-.PHONY: all clean
+.PHONY: all clean flash
 
 -include $(wildcard $(BUILD_DIR)/*.d)
 

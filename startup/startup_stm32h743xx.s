@@ -34,6 +34,9 @@ defined in linker script */
 Reset_Handler:  
   ldr   sp, =_estack      /* set stack pointer */
 
+/* Configure the power supply (LDO) before anything else, see system_stm32h7xx.c */
+  bl  ExitRun0Mode
+
 /* Copy the data segment initializers from flash to SRAM */  
   movs  r1, #0
   b  LoopCopyDataInit

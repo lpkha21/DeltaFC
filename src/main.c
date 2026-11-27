@@ -1,8 +1,11 @@
+#include "clock.h"
 
-volatile float pi = 3.14f;
+volatile clock_source_t clock_source;
+
 int main(void){
-  for(;;){
-    pi += 0.001f;
-  }
+  clock_source = clock_init();
+  
+
+  
   return 0;
 }
