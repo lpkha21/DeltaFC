@@ -37,44 +37,79 @@ Reset_Handler:
 /* Configure the power supply (LDO) before anything else, see system_stm32h7xx.c */
   bl  ExitRun0Mode
 
-/* Copy the data segment initializers from flash to SRAM */  
-  movs  r1, #0
-  b  LoopCopyDataInit
-
-CopyDataInit:
-  ldr  r3, =_sidata
-  ldr  r3, [r3, r1]
-  str  r3, [r0, r1]
-  adds  r1, r1, #4
-    
-LoopCopyDataInit:
-  ldr  r0, =_sdata
-  ldr  r3, =_edata
-  adds  r2, r0, r1
-  cmp  r2, r3
-  bcc  CopyDataInit
-  ldr  r2, =_sbss
-  b  LoopFillZerobss
-/* Zero fill the bss segment. */  
-FillZerobss:
-  movs  r3, #0
-  str  r3, [r2], #4
-    
-LoopFillZerobss:
-  ldr  r3, = _ebss
-  cmp  r2, r3
-  bcc  FillZerobss
-
-
 /* Call the clock system intitialization function.*/
   bl  SystemInit   
+/* Copy the data segment*/  
+  ldr  r0, =_sidata
+  ldr  r1, =_sdata
+  ldr  r2, =_edata
+  bl copy_words
+
+/* Copy fastram */
+  ldr  r0, =_sfastram_idata
+  ldr  r1, =_sfastram_data
+  ldr  r2, =_efastram_data
+  bl copy_words
+
+/* Copy tcm */
+  ldr  r0, =tcm_code
+  ldr  r1, =tcm_code_start
+  ldr  r2, =tcm_code_end
+  bl   copy_words
+
+/* Copy dmaram data */
+  ldr  r0, =_sdmaram_idata
+  ldr  r1, =_sdmaram_data
+  ldr  r2, =_edmaram_data
+  bl   copy_words
+
+  dsb
+  isb
+
+/* Zero fill the bss segment. */  
+  ldr  r0, = _sbss
+  ldr  r1, = _ebss
+  bl  zero_words
+
+/* Zero fill the fastrambss segment. */  
+  ldr  r0, =_sfastram_bss
+  ldr  r1, =_efastram_bss
+  bl   zero_words
+
+/* Zero fill the dmarambss segment. */  
+  ldr  r0, =_sdmaram_bss
+  ldr  r1, =_edmaram_bss
+  bl   zero_words
+
 /* Call static constructors */
 /*  bl __libc_init_array */
 /* Call the application's entry point.*/
   bl  main
-  bx  lr    
+LoopForever:
+  b LoopForever
+
 .size  Reset_Handler, .-Reset_Handler
 
+/* copy words,  r0 = load addr, r1 = dest start, r2 = dest end  */
+    .type copy_words, %function
+  copy_words:
+  1:cmp r1, r2
+    bhs 2f
+    ldr r3, [r0], #4
+    str r3, [r1], #4
+    b   1b
+  2:bx  lr
+
+  
+/*  zero words, r0 = start, r1 = end  */
+    .type zero_words, %function
+  zero_words:
+    movs  r2, #0
+  1:cmp   r0, r1
+    bhs   2f
+    str   r2, [r0], #4
+    b     1b
+  2:bx    lr 
 /**
  * @brief  This is the code that gets called when the processor receives an 
  *         unexpected interrupt.  This simply enters an infinite loop, preserving
