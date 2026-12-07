@@ -122,6 +122,19 @@ Default_Handler:
 Infinite_Loop:
   b  Infinite_Loop
   .size  Default_Handler, .-Default_Handler
+
+
+/* Fault Handler */
+
+    .section .text.Fault_Handler,"ax",%progbits
+    .type Fault_Handler, %function
+  Fault_Handler:
+    tst   lr, #4
+    ite   eq
+    mrseq r0, msp
+    mrsne r0, psp
+    b     fault_handler_c
+    .size Fault_Handler, .-Fault_Handler
 /******************************************************************************
 *
 * The minimal vector table for a Cortex M. Note that the proper constructs
@@ -316,16 +329,16 @@ g_pfnVectors:
    .thumb_set NMI_Handler,Default_Handler
   
    .weak      HardFault_Handler
-   .thumb_set HardFault_Handler,Default_Handler
+   .thumb_set HardFault_Handler,Fault_Handler
   
    .weak      MemManage_Handler
-   .thumb_set MemManage_Handler,Default_Handler
+   .thumb_set MemManage_Handler,Fault_Handler
   
    .weak      BusFault_Handler
-   .thumb_set BusFault_Handler,Default_Handler
+   .thumb_set BusFault_Handler,Fault_Handler
 
    .weak      UsageFault_Handler
-   .thumb_set UsageFault_Handler,Default_Handler
+   .thumb_set UsageFault_Handler,Fault_Handler
 
    .weak      SVC_Handler
    .thumb_set SVC_Handler,Default_Handler

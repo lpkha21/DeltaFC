@@ -7,7 +7,8 @@ BUILD_DIR := build
 
 C_SOURCES := src/main.c \
 						 src/system_stm32h7xx.c \
-						 src/clock.c
+						 src/clock.c \
+						 src/fault.c
 
 ASM_SOURCES := startup/startup_stm32h743xx.s
 
