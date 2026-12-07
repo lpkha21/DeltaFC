@@ -38,6 +38,7 @@ PROGRAMMER ?= "C:/Program Files/STMicroelectronics/STM32Cube/STM32CubeProgrammer
 
 C_DEFS = -DUSE_PWR_LDO_SUPPLY \
 				 -DDATA_IN_D2_SRAM \
+				 -DUSER_VECT_TAB_ADDRESS \
 				 -DHSE_VALUE=8000000 \
 				 -DSTM32H743xx
 
