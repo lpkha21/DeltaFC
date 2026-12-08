@@ -34,6 +34,8 @@ void fault_handler_c(uint32_t *frame)
   fault_info.mmfar = SCB->MMFAR;
   fault_info.bfar  = SCB->BFAR;
   fault_info.magic = FAULT_MAGIC;          
+  
+  SCB_CleanDCache();
 
   if (CoreDebug->DHCSR & CoreDebug_DHCSR_C_DEBUGEN_Msk) {
     __BKPT(0);                             /* debugger attached: stop here */

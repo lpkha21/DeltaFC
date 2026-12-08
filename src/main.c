@@ -1,6 +1,7 @@
 #include <stdint.h>
 #include "clock.h"
 #include "fault.h"
+#include "mpu.h"
 #include "stm32h7xx.h"
 
 volatile clock_source_t clock_source;
@@ -30,6 +31,9 @@ static void gpioeSetup(void)
 int main(void)
 {
   fault_init();
+  mpu_init();
+  SCB_EnableICache();
+  SCB_EnableDCache();
   clock_source = clock_init();
   SysTick_Config(SystemCoreClock / 1000);
   gpioeSetup(); 
