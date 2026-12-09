@@ -2,6 +2,7 @@
 #include "clock.h"
 #include "fault.h"
 #include "mpu.h"
+#include "gyro.h"
 #include "stm32h7xx.h"
 
 volatile clock_source_t clock_source;
@@ -26,9 +27,7 @@ static void gpioeSetup(void)
   GPIOE->MODER = (GPIOE->MODER & ~GPIO_MODER_MODE7) | GPIO_MODER_MODE7_0;
 }
 
-
-
-int main(void)
+static void init(void)
 {
   fault_init();
   mpu_init();
@@ -36,8 +35,15 @@ int main(void)
   SCB_EnableDCache();
   clock_source = clock_init();
   SysTick_Config(SystemCoreClock / 1000);
-  gpioeSetup(); 
+  gpioeSetup();
+  gyro_init();
+}
 
+
+int main(void)
+{
+
+  init();
 
   while(1){
     GPIOE->BSRR = GPIO_BSRR_BS7;
