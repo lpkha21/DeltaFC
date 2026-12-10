@@ -11,7 +11,8 @@ C_SOURCES := src/main.c \
 						 src/fault.c \
 						 src/mpu.c \
 						 src/gyro.c \
-						 src/spi.c
+						 src/spi.c \
+						 src/systime.c
 
 ASM_SOURCES := startup/startup_stm32h743xx.s
 

@@ -3,21 +3,12 @@
 #include "fault.h"
 #include "mpu.h"
 #include "gyro.h"
+#include "systime.h"
 #include "stm32h7xx.h"
 
 volatile clock_source_t clock_source;
-static volatile uint32_t ms_ticks;
-
-void SysTick_Handler(void)
-{
-  ms_ticks++;
-}
-
-static void delay_ms()
-{
-  uint32_t start = ms_ticks;
-  while( (ms_ticks - start) < 500) {}
-}
+volatile gyro_status_t gyro_status;
+volatile gyro_raw_t    imu;
 
 
 static void gpioeSetup(void)
@@ -34,9 +25,9 @@ static void init(void)
   SCB_EnableICache();
   SCB_EnableDCache();
   clock_source = clock_init();
-  SysTick_Config(SystemCoreClock / 1000);
+  systime_init();
   gpioeSetup();
-  gyro_init();
+  gyro_status = gyro_init();
 }
 
 
@@ -44,13 +35,16 @@ int main(void)
 {
 
   init();
-
-  while(1){
-    GPIOE->BSRR = GPIO_BSRR_BS7;
-    delay_ms();
-    GPIOE->BSRR = GPIO_BSRR_BR7;
-    delay_ms();
+  if (gyro_status != GYRO_OK) {
+    while (1) { GPIOE->BSRR = GPIO_BSRR_BS7; delay_ms(100);   /* fast blink = error */
+                GPIOE->BSRR = GPIO_BSRR_BR7; delay_ms(100); }
   }
-  return 0;
+  while (1) {
+    gyro_read((gyro_raw_t *)&imu);
+    GPIOE->BSRR = GPIO_BSRR_BS7; delay_ms(250);
+    GPIOE->BSRR = GPIO_BSRR_BR7; delay_ms(250);
+  }
+
+  // Code shouldn't return
 }
 

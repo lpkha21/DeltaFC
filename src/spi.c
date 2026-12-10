@@ -1,8 +1,40 @@
 #include "spi.h"
+#include "systime.h"
 
 #include "stm32h7xx.h"
 
 #define SPI2_AF 5U   /* PB13/PC1/PC2 -> SPI2, AF5 (DS12110 alternate function table) */
+#define SPI2_TIMEOUT_US 100U   /* 15 B @ 12.5 MHz ≈ 10 µs; plenty of margin */
+
+static int spi2_wait(uint32_t flag, uint32_t start, uint32_t limit)
+{
+  while (!(SPI2->SR & flag)) {
+    if ((cycles() - start) > limit) return 0;
+  }
+  return 1;
+}
+#if defined(SPI_DMA)
+__attribute__((section(".DMA_RAM"))) static uint8_t spi2_dma_tx[16];
+__attribute__((section(".DMA_RAM"))) static uint8_t spi2_dma_rx[16];
+
+static void dma_init(void){
+  RCC->AHB1ENR |= RCC_AHB1ENR_DMA1EN;
+  (void)RCC->AHB1ENR;
+
+  // Disabling Streams
+  DMA1_Stream0->CR &= ~DMA_SxCR_EN;
+  while (DMA1_Stream0->CR & DMA_SxCR_EN) {}
+  DMA1_Stream1->CR &= ~DMA_SxCR_EN;
+  while (DMA1_Stream1->CR & DMA_SxCR_EN) {}
+
+  DMAMUX1_Channel0->CCR = 39U;   /* spi2_rx_dma (RM0433 DMAMUX1 request table) */
+  DMAMUX1_Channel1->CCR = 40U;   /* spi2_tx_dma */
+  DMA1_Stream0->CR = DMA_SxCR_MINC;                     /* RX: DIR = 00 (periph → mem), byte sizes */
+  DMA1_Stream1->CR = DMA_SxCR_MINC | DMA_SxCR_DIR_0;    /* TX: DIR = 01 (mem → periph) */
+}
+#endif
+
+
 
 void spi2_init(void){
   RCC->AHB4ENR |= RCC_AHB4ENR_GPIOCEN | RCC_AHB4ENR_GPIOBEN;
@@ -38,21 +70,38 @@ void spi2_init(void){
 
   SPI2->CFG2 = SPI_CFG2_AFCNTR | SPI_CFG2_SSM | SPI_CFG2_MASTER;
   SPI2->IFCR = SPI_IFCR_MODFC;
+
+#if defined(SPI_DMA)
+  dma_init();
+#endif
 }
-void spi2_transfer(const uint8_t *tx, uint8_t *rx, uint16_t len){
+
+
+spi_status_t spi2_transfer(const uint8_t *tx, uint8_t *rx, uint16_t len)
+{
+  if (len == 0U) return SPI_ERR_PARAM;   /* TSIZE = 0 means "endless transfer" on H7! */
+
+  const uint32_t start = cycles();
+  const uint32_t limit = us_to_cycles(SPI2_TIMEOUT_US);
+  spi_status_t status = SPI_OK;
+
   SPI2->CR2 = len;
   SPI2->CR1 |= SPI_CR1_SPE;
   SPI2->CR1 |= SPI_CR1_CSTART;
 
-  for(uint16_t i = 0; i < len; i++){
-    while (!(SPI2->SR & SPI_SR_TXP));
+  for (uint16_t i = 0; i < len; i++) {
+    if (!spi2_wait(SPI_SR_TXP, start, limit)) { status = SPI_ERR_TIMEOUT; break; }
     *(volatile uint8_t *)&SPI2->TXDR = tx[i];
-    while (!(SPI2->SR & SPI_SR_RXP));
-    rx[i] = *(volatile uint8_t*)&SPI2->RXDR;
+    if (!spi2_wait(SPI_SR_RXP, start, limit)) { status = SPI_ERR_TIMEOUT; break; }
+    rx[i] = *(volatile uint8_t *)&SPI2->RXDR;
+  }
+  if (status == SPI_OK && !spi2_wait(SPI_SR_EOT, start, limit)) {
+    status = SPI_ERR_TIMEOUT;
   }
 
-  while (!(SPI2->SR & SPI_SR_EOT));
-
-  SPI2->IFCR = SPI_IFCR_EOTC | SPI_IFCR_TXTFC;
+  /* Always clean up, also on error, so the next transfer starts clean */
+  SPI2->IFCR = SPI_IFCR_EOTC | SPI_IFCR_TXTFC | SPI_IFCR_MODFC
+             | SPI_IFCR_OVRC | SPI_IFCR_UDRC;
   SPI2->CR1 &= ~SPI_CR1_SPE;
+  return status;
 }
