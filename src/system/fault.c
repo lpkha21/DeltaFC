@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include "platform.h"
 #include "stm32h7xx.h"
 #include "fault.h"
 
@@ -10,8 +11,7 @@ typedef struct {
 
 #define FAULT_MAGIC 0xDEADFA17U
 
-__attribute__((section(".persistent_data")))
-volatile fault_info_t fault_info;
+PERSISTENT volatile fault_info_t fault_info;
 
 void fault_init(void){
   SCB->SHCSR |= SCB_SHCSR_MEMFAULTENA_Msk |

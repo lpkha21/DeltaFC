@@ -1,5 +1,6 @@
 #include "spi.h"
 #include "systime.h"
+#include "platform.h"
 
 #include "stm32h7xx.h"
 
@@ -14,8 +15,8 @@ static int spi2_wait(uint32_t flag, uint32_t start, uint32_t limit)
   return 1;
 }
 #if defined(SPI_DMA)
-__attribute__((section(".DMA_RAM"))) static uint8_t spi2_dma_tx[16];
-__attribute__((section(".DMA_RAM"))) static uint8_t spi2_dma_rx[16];
+DMA_RAM static uint8_t spi2_dma_tx[16];
+DMA_RAM static uint8_t spi2_dma_rx[16];
 
 static void dma_init(void){
   RCC->AHB1ENR |= RCC_AHB1ENR_DMA1EN;

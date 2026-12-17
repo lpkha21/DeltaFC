@@ -5,14 +5,10 @@ OPT := -Og -g3
 BUILD_DIR := build
 
 
-C_SOURCES := src/main.c \
-						 src/system_stm32h7xx.c \
-						 src/clock.c \
-						 src/fault.c \
-						 src/mpu.c \
-						 src/gyro.c \
-						 src/spi.c \
-						 src/systime.c
+# Every .c in src/ and its first-level folders (system/, drivers/, sensors/, ...)
+# is built automatically; new files and new folders need no Makefile change.
+SRC_DIRS  := src $(patsubst %/,%,$(sort $(dir $(wildcard src/*/))))
+C_SOURCES := $(foreach d,$(SRC_DIRS),$(wildcard $(d)/*.c))
 
 ASM_SOURCES := startup/startup_stm32h743xx.s
 
@@ -49,7 +45,7 @@ C_DEFS = -DUSE_PWR_LDO_SUPPLY \
 
 C_INCLUDES = -Ithird_party/CMSIS/Core \
 						 -Ithird_party/CMSIS/Device \
-						 -Isrc
+						 $(addprefix -I,$(SRC_DIRS))
 
 AS_DEFS := 
 AS_INCLUDES :=
@@ -59,11 +55,10 @@ ASFLAGS := $(MCU) $(AS_DEFS) $(AS_INCLUDES) $(OPT) -Wall -fdata-sections -ffunct
 CFLAGS := $(MCU) $(C_DEFS) $(C_INCLUDES) $(OPT) -Wall -Wextra -Wdouble-promotion -fdata-sections -ffunction-sections -MMD -MP \
 					-std=gnu11
 
-OBJECTS := $(addprefix $(BUILD_DIR)/,$(notdir $(C_SOURCES:.c=.o)))
-OBJECTS += $(addprefix $(BUILD_DIR)/,$(notdir $(ASM_SOURCES:.s=.o)))
-
-vpath %.c src
-vpath %.s startup
+# Objects mirror the source tree (build/src/drivers/spi.o), so two files with
+# the same name in different folders cannot overwrite each other.
+OBJECTS := $(addprefix $(BUILD_DIR)/,$(C_SOURCES:.c=.o))
+OBJECTS += $(addprefix $(BUILD_DIR)/,$(ASM_SOURCES:.s=.o))
 
 all: $(BUILD_DIR)/$(TARGET).elf $(BUILD_DIR)/$(TARGET).hex $(BUILD_DIR)/$(TARGET).bin compile_commands.json
 
@@ -74,7 +69,7 @@ define db_entry
   {
     "directory": "$(CURDIR)",
     "file": "$(1)",
-    "command": "$(CC) $(CFLAGS) -c $(1) -o $(BUILD_DIR)/$(notdir $(1:.c=.o))"
+    "command": "$(CC) $(CFLAGS) -c $(1) -o $(BUILD_DIR)/$(1:.c=.o)"
   }
 endef
 
@@ -95,14 +90,13 @@ $(BUILD_DIR)/%.hex: $(BUILD_DIR)/%.elf
 $(BUILD_DIR)/%.bin: $(BUILD_DIR)/%.elf
 	$(CP) -O binary -S $< $@
 
-$(BUILD_DIR)/%.o: %.c | $(BUILD_DIR)
+$(BUILD_DIR)/%.o: %.c
+	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD_DIR)/%.o: %.s | $(BUILD_DIR)
+$(BUILD_DIR)/%.o: %.s
+	@mkdir -p $(@D)
 	$(AS) $(ASFLAGS) -c $< -o $@
-
-$(BUILD_DIR):
-	mkdir $(BUILD_DIR)
 
 flash: $(BUILD_DIR)/$(TARGET).elf
 	$(PROGRAMMER) -c port=SWD -w $< -v -rst
@@ -112,5 +106,5 @@ clean:
 
 .PHONY: all clean flash
 
--include $(wildcard $(BUILD_DIR)/*.d)
+-include $(OBJECTS:.o=.d)
 
