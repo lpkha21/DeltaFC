@@ -63,7 +63,8 @@ OBJECTS += $(addprefix $(BUILD_DIR)/,$(ASM_SOURCES:.s=.o))
 all: $(BUILD_DIR)/$(TARGET).elf $(BUILD_DIR)/$(TARGET).hex $(BUILD_DIR)/$(TARGET).bin compile_commands.json
 
 # compile_commands.json for clangd / IDEs: one entry per C file, using the
-# exact compiler command make runs. Rebuilt whenever the Makefile changes.
+# exact compiler command make runs. Rewritten on every make (FORCE), so added,
+# moved or deleted source files show up for clangd after the next build.
 comma := ,
 define db_entry
   {
@@ -73,7 +74,7 @@ define db_entry
   }
 endef
 
-compile_commands.json: Makefile
+compile_commands.json: Makefile FORCE
 	$(file >$@,[)
 	$(file >>$@,$(call db_entry,$(firstword $(C_SOURCES))))
 	$(foreach s,$(wordlist 2,$(words $(C_SOURCES)),$(C_SOURCES)),$(file >>$@,$(comma)$(call db_entry,$(s))))
@@ -103,6 +104,10 @@ flash: $(BUILD_DIR)/$(TARGET).elf
 
 clean:
 	rm -rf $(BUILD_DIR)
+
+# Empty target that is never "up to date": anything depending on it is rebuilt
+# on every make (used to keep compile_commands.json in sync with C_SOURCES).
+FORCE:
 
 .PHONY: all clean flash
 

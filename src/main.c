@@ -6,17 +6,14 @@
 #include "systime.h"
 #include "stm32h7xx.h"
 #include "scheduler.h"
+#include "led.h"
+#include "task.h"
+
 
 volatile clock_source_t clock_source;
 volatile gyro_status_t gyro_status;
 
 
-static void gpioeSetup(void)
-{
-  RCC->AHB4ENR |= RCC_AHB4ENR_GPIOEEN;
-  (void)RCC->AHB4ENR;
-  GPIOE->MODER = (GPIOE->MODER & ~GPIO_MODER_MODE7) | GPIO_MODER_MODE7_0;
-}
 
 static void init(void)
 {
@@ -26,8 +23,9 @@ static void init(void)
   SCB_EnableDCache();
   clock_source = clock_init();
   systime_init();
-  gpioeSetup();
+  led_init();
   gyro_status = gyro_init();
+  scheduler_init(tasks, task_count);
 }
 
 
@@ -36,11 +34,15 @@ int main(void)
 
   init();
   if (gyro_status != GYRO_OK) {
-    while (1) { GPIOE->BSRR = GPIO_BSRR_BS7; delay_ms(100);   /* fast blink = error */
-                GPIOE->BSRR = GPIO_BSRR_BR7; delay_ms(100); }
+    /* fast blink = error */
+    while (1) { 
+      led_toggle(); 
+      delay_ms(100);   
+      led_toggle(); 
+      delay_ms(100); 
+    }
   }
 
-  scheduler_init();
   while (1) {
     scheduler();
   }
