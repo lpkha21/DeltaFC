@@ -1,4 +1,5 @@
 /Documents
 /build
+/docs
 .vscode
 compile_commands.json

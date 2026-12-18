@@ -5,10 +5,10 @@
 #include "gyro.h"
 #include "systime.h"
 #include "stm32h7xx.h"
+#include "scheduler.h"
 
 volatile clock_source_t clock_source;
 volatile gyro_status_t gyro_status;
-volatile gyro_raw_t    imu;
 
 
 static void gpioeSetup(void)
@@ -39,10 +39,10 @@ int main(void)
     while (1) { GPIOE->BSRR = GPIO_BSRR_BS7; delay_ms(100);   /* fast blink = error */
                 GPIOE->BSRR = GPIO_BSRR_BR7; delay_ms(100); }
   }
+
+  scheduler_init();
   while (1) {
-    gyro_read((gyro_raw_t *)&imu);
-    GPIOE->BSRR = GPIO_BSRR_BS7; delay_ms(250);
-    GPIOE->BSRR = GPIO_BSRR_BR7; delay_ms(250);
+    scheduler();
   }
 
   // Code shouldn't return
