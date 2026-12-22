@@ -8,6 +8,7 @@
 #include "scheduler.h"
 #include "led.h"
 #include "task.h"
+#include "uart.h"
 
 
 volatile clock_source_t clock_source;
@@ -25,6 +26,7 @@ static void init(void)
   systime_init();
   led_init();
   gyro_status = gyro_init();
+  uart1_init();
   scheduler_init(tasks, task_count);
 }
 
